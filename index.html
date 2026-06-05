@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>Teachable Machine Image Model + Excel</title>
+</head>
+<body>
+    <div>Teachable Machine Image Model dengan Simpan Data</div>
+    <button type="button" onclick="init()">Start</button>
+    <div id="webcam-container"></div>
+    <div id="label-container"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+
+    <script type="text/javascript">
+        // Tautan model lokal atau dari cloud Teachable Machine
+        https://teachablemachine.withgoogle.com/models/yv8DaJxcA/
+        
+        // PASTE / TEMPEL URL Web App dari Google Sheets Anda di bawah ini:
+       https://script.google.com/macros/s/AKfycbwjdzcH5QzeMjC8ilviQ2e5fqo8yi3w9yImCop9duWeFKYiOE8zMAZ4ujSn4G4ROj4fEw/exec
+        let model, webcam, labelContainer, maxPredictions;
+        let lastSentClass = ""; 
+
+        async function init() {
+            const modelURL = URL + "model.json";
+            const metadataURL = URL + "metadata.json";
+
+            model = await tmImage.load(modelURL, metadataURL);
+            maxPredictions = model.getTotalClasses();
+
+            const flip = true; 
+            webcam = new tmImage.Webcam(200, 200, flip); 
+            await webcam.setup(); 
+            await webcam.play();
+            window.requestAnimationFrame(loop);
+
+            document.getElementById("webcam-container").appendChild(webcam.canvas);
+            labelContainer = document.getElementById("label-container");
+            for (let i = 0; i < maxPredictions; i++) { 
+                labelContainer.appendChild(document.createElement("div"));
+            }
+        }
+
+        async function loop() {
+            webcam.update(); 
+            await predict();
+            window.requestAnimationFrame(loop);
+        }
+
+        async function predict() {
+            const prediction = await model.predict(webcam.canvas);
+            let highestProb = 0;
+            let bestClass = "";
+
+            for (let i = 0; i < maxPredictions; i++) {
+                const prob = prediction[i].probability;
+                const className = prediction[i].className;
+                
+                labelContainer.childNodes[i].innerHTML = className + ": " + prob.toFixed(2);
+
+                if (prob > highestProb) {
+                    highestProb = prob;
+                    bestClass = className;
+                }
+            }
+
+            // Kirim data otomatis ke Excel/Sheets jika akurasi > 85% dan merupakan objek/kelas baru
+            if (highestProb > 0.85 && bestClass !== lastSentClass) {
+                lastSentClass = bestClass;
+                sendDataToExcel(bestClass, highestProb);
+            }
+        }
+
+        function sendDataToExcel(className, confidence) {
+            fetch(WEB_APP_URL, {
+                method: "POST",
+                mode: "no-cors",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ kelas: className, akurasi: confidence.toFixed(2) })
+            })
+            .then(() => console.log("Data berhasil dikirim ke Sheets: " + className))
+            .catch(err => console.error("Gagal mengirim data:", err));
+        }
+    </script>
+</body>
+</html>
